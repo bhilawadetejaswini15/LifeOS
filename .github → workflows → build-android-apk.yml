@@ -32,50 +32,38 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Extract LifeOS application
+      - name: Extract LifeOS web app
         run: |
           test -f LifeOS-PWA.zip
-          mkdir -p source www
-          unzip -q LifeOS-PWA.zip -d source
+          mkdir -p www
+          unzip -o LifeOS-PWA.zip -d www
 
-          test -f source/lifeos.html || {
-            echo "LifeOS HTML file missing"
+          if [ ! -f www/index.html ] && [ -f www/lifeos.html ]; then
+            cp www/lifeos.html www/index.html
+          fi
+
+          test -f www/index.html || {
+            echo "ERROR: index.html missing"
             exit 1
           }
 
-          cp source/lifeos.html www/index.html
-          cp source/manifest.json www/manifest.json
-          cp source/sw.js www/sw.js
-          cp source/icon.svg www/icon.svg
-
-      - name: Install Capacitor
+      - name: Create Capacitor Android project
         run: |
           npm init -y
           npm install @capacitor/core@7 @capacitor/android@7
           npm install --save-dev @capacitor/cli@7
 
-      - name: Configure LifeOS Android
-        run: |
-          cat > capacitor.config.json <<'EOF'
-          {
-            "appId": "com.tejaswini.lifeos",
-            "appName": "LifeOS",
-            "webDir": "www"
-          }
-          EOF
-
-      - name: Create Android project
-        run: |
+          npx cap init LifeOS com.tejaswini.lifeos --web-dir=www
           npx cap add android
           npx cap sync android
 
-      - name: Build LifeOS APK
+      - name: Build Android APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload LifeOS APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LifeOS-Android-APK
