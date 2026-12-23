@@ -1,4 +1,4 @@
-name: Build LifeOS APK
+⁴name: Build LifeOS APK
 
 on:
   workflow_dispatch:
@@ -36,8 +36,14 @@ jobs:
 
       - name: Extract LifeOS-final-app.zip to www
         run: |
+          rm -rf www
           mkdir -p www
-          unzip -o LifeOS-final-app.zip -d www
+          ZIP_FILE=$(ls LifeOS-final-app*.zip 2>/dev/null | head -n 1)
+          test -n "$ZIP_FILE" || { echo "No LifeOS zip found in repo root"; ls -la; exit 1; }
+          unzip -o "$ZIP_FILE" -d www
+          test -f www/index.html
+
+          
 
       - name: Initialize Capacitor Android project
         run: |
