@@ -1,0 +1,134 @@
+
+name: Build LifeOS Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'LifeOS-final-app-v4.zip'
+      - 'icon.png'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build LifeOS APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip imagemagick
+
+      - name: Check uploaded files
+        run: |
+          test -f LifeOS-final-app-v4.zip
+          test -f icon.png
+
+      - name: Extract application ZIP
+        run: |
+          mkdir -p www
+          unzip -o LifeOS-final-app-v4.zip -d extracted
+          test -f extracted/index.html
+          cp extracted/index.html www/index.html
+          cp extracted/manifest.json www/manifest.json
+
+      - name: Configure app icon
+        run: |
+          mkdir -p assets
+
+          convert icon.png -auto-orient \
+            -resize 1024x1024^ \
+            -gravity center \
+            -extent 1024x1024 \
+            assets/icon-only.png
+
+          convert -size 2732x2732 xc:'#1e1b4b' \
+            \( assets/icon-only.png -resize 900x900 \) \
+            -gravity center -composite assets/splash.png
+
+          cp icon.png www/icon.png
+
+          python3 - <<'PY'
+          import json
+
+          p = "www/manifest.json"
+
+          with open(p, encoding="utf-8") as f:
+              data = json.load(f)
+
+          data["icons"] = [{
+              "src": "icon.png",
+              "sizes": "1024x1024",
+              "type": "image/png"
+          }]
+
+          with open(p, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+          PY
+
+          sed -i '/<title>/a\  <link rel="manifest" href="manifest.json" />' www/index.html
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install @capacitor/assets
+
+      - name: Configure Capacitor
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.lifeos.app",
+            "appName": "LifeOS",
+            "webDir": "www"
+          }
+          EOF
+
+      - name: Generate Android project
+        run: |
+          npx cap add android
+
+      - name: Generate Android icons
+        run: |
+          npx capacitor-assets generate --android
+
+      - name: Sync Android project
+        run: |
+          npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LifeOS-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
