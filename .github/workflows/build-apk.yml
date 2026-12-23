@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Java 21
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -81,7 +81,6 @@ jobs:
 
           test -f extracted/index.html
           test -f extracted/manifest.json
-          test -f extracted/capacitor.config.json
 
           cp -a extracted/. www/
 
@@ -126,6 +125,19 @@ jobs:
           npm install @capacitor/cli@7
           npm install @capacitor/android@7
           npm install @capacitor/assets
+
+      # IMPORTANT: This fixes the Missing appId error
+      - name: Configure Capacitor
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.lifeos.app",
+            "appName": "LifeOS",
+            "webDir": "www"
+          }
+          EOF
+
+          cat capacitor.config.json
 
       - name: Generate Android project
         run: |
