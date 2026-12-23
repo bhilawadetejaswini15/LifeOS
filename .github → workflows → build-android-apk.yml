@@ -41,11 +41,27 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-jdk21-
 
-      - name: Extract LifeOS-final-app-v4.zip into www
+      - name: Extract LifeOS zip into www
         run: |
           rm -rf www
           mkdir -p www
-          unzip -o LifeOS-final-app-v4.zip -d www
+          ZIP_FILE=$(ls LifeOS-final-app*.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
+          fi
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No .zip archive found in repository root:"
+            ls -la
+            exit 1
+          fi
+          echo "Using archive: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d www
+          if [ ! -f www/index.html ]; then
+            INDEX_PATH=$(find www -name index.html | head -n 1)
+            if [ -n "$INDEX_PATH" ]; then
+              cp -r "$(dirname "$INDEX_PATH")"/* www/
+            fi
+          fi
           test -f www/index.html
 
       - name: Install Capacitor & sync Android project
@@ -63,35 +79,10 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Enforce Java 21 in Gradle & Capacitor modules
+      - name: Enforce Java 21 in Gradle properties
         run: |
           cat <<'EOF' > android/gradle.properties
           org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
           org.gradle.parallel=true
           org.gradle.caching=true
-          org.gradle.java.home=${{ env.JAVA_HOME }}
-          android.useAndroidX=true
-          android.nonTransitiveRClass=true
-          EOF
-
-      - name: Build Debug APK (with retry)
-        env:
-          ORG_GRADLE_PROJECT_org_gradle_java_home: ${{ env.JAVA_HOME }}
-        run: |
-          cd android
-          chmod +x gradlew
-          for attempt in 1 2 3; do
-            if ./gradlew assembleDebug --max-workers=2 --no-daemon; then
-              exit 0
-            fi
-            echo "Attempt ${attempt} failed; retrying..."
-            sleep $((attempt * 20))
-          done
-          exit 1
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: LifeOS-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          org.gradle.
