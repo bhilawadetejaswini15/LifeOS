@@ -1,0 +1,85 @@
+
+name: Build LifeOS Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'LifeOS-PWA.zip'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract LifeOS application
+        run: |
+          test -f LifeOS-PWA.zip
+          mkdir -p source www
+          unzip -q LifeOS-PWA.zip -d source
+
+          test -f source/lifeos.html || {
+            echo "LifeOS HTML file missing"
+            exit 1
+          }
+
+          cp source/lifeos.html www/index.html
+          cp source/manifest.json www/manifest.json
+          cp source/sw.js www/sw.js
+          cp source/icon.svg www/icon.svg
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/android@7
+          npm install --save-dev @capacitor/cli@7
+
+      - name: Configure LifeOS Android
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.tejaswini.lifeos",
+            "appName": "LifeOS",
+            "webDir": "www"
+          }
+          EOF
+
+      - name: Create Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Build LifeOS APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload LifeOS APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LifeOS-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+          
