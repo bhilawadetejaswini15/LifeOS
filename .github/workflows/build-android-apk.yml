@@ -1,20 +1,21 @@
-
-name: Build LifeOS Android APK
+name: Build LifeOS APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
     paths:
-      - 'LifeOS-PWA.zip'
-      - '.github/workflows/build-android-apk.yml'
+      - 'www/**'
+      - 'assets/**'
+      - 'package.json'
+      - 'capacitor.config.ts'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
 
     steps:
@@ -24,7 +25,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: 22
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -32,42 +33,28 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Extract LifeOS web app
+      - name: Install npm packages
+        run: npm install
+
+      - name: Create Android project
+        run: npx cap add android
+
+      - name: Generate Android app icons
+        run: npx capacitor-assets generate --android
+
+      - name: Sync LifeOS web app into Android
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
         run: |
-          test -f LifeOS-PWA.zip
-          mkdir -p www
-          unzip -o LifeOS-PWA.zip -d www
-
-          if [ ! -f www/index.html ] && [ -f www/lifeos.html ]; then
-            cp www/lifeos.html www/index.html
-          fi
-
-          test -f www/index.html || {
-            echo "ERROR: index.html missing"
-            exit 1
-          }
-
-      - name: Create Capacitor Android project
-        run: |
-          npm init -y
-          npm install @capacitor/core@7 @capacitor/android@7
-          npm install --save-dev @capacitor/cli@7
-
-          npx cap init LifeOS com.tejaswini.lifeos --web-dir=www
-          npx cap add android
-          npx cap sync android
-
-      - name: Build Android APK
-        run: |
-          cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LifeOS-Android-APK
+          name: LifeOS-debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-          
