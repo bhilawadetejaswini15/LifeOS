@@ -4,57 +4,48 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
-    paths:
-      - 'www/**'
-      - 'assets/**'
-      - 'package.json'
-      - 'capacitor.config.ts'
-      - '.github/workflows/build-apk.yml'
-
-permissions:
-  contents: read
 
 jobs:
-  build:
+  build-android:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '20'
 
-      - name: Set up Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '21'
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: Install npm packages
-        run: npm install
-
-      - name: Create Android project
-        run: npx cap add android
-
-      - name: Generate Android app icons
-        run: npx capacitor-assets generate --android
-
-      - name: Sync LifeOS web app into Android
-        run: npx cap sync android
-
-      - name: Build debug APK
-        working-directory: android
+      - name: Extract LifeOS-final-app.zip to www
         run: |
+          mkdir -p www
+          unzip -o LifeOS-final-app.zip -d www
+
+      - name: Initialize Capacitor Android project
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init LifeOS com.lifeos.app --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Build Debug APK
+        run: |
+          cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LifeOS-debug-APK
+          name: LifeOS-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
+          
